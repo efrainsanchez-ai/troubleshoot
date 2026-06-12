@@ -1,0 +1,1368 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ORA-06590 despues de RU 19.28: PL/SQL nativo, /dev/shm y Oracle Linux 8</title>
+  <meta name="description" content="Guia tecnica consolidada para diagnosticar y corregir ORA-06590 al compilar PL/SQL en modo NATIVE despues de Oracle Database RU 19.28 sobre Oracle Linux 8.">
+  <link rel="icon" href="data:,">
+  <style>
+    :root {
+      --bg: #faf8f7;
+      --surface: #ffffff;
+      --surface-soft: #f7f4f2;
+      --surface-strong: #f5f5f4;
+      --text: #1f1b1a;
+      --muted: #57534e;
+      --subtle: #78716c;
+      --line: #e7e5e4;
+      --accent: #c74634;
+      --accent-strong: #5f2b24;
+      --accent-soft: #fef2f2;
+      --gold: #b07113;
+      --green: #22775f;
+      --blue: #2f5f96;
+      --code-bg: #171412;
+      --code-text: #f7f3ec;
+      --shadow: 0 18px 50px rgba(31, 27, 26, 0.08);
+      --radius: 8px;
+      color-scheme: light;
+      font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    body[data-theme="dark"] {
+      --bg: #171412;
+      --surface: #211d1b;
+      --surface-soft: #1f1b19;
+      --surface-strong: #292524;
+      --text: #f5f5f4;
+      --muted: #d6d3d1;
+      --subtle: #a8a29e;
+      --line: #44403c;
+      --accent: #e46b5d;
+      --accent-strong: #fed7aa;
+      --accent-soft: #431407;
+      --gold: #d69a3c;
+      --green: #5bbd9d;
+      --blue: #78a8dd;
+      --code-bg: #12100f;
+      --code-text: #f8f3ec;
+      --shadow: 0 20px 55px rgba(0, 0, 0, 0.38);
+      color-scheme: dark;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+      text-rendering: optimizeLegibility;
+    }
+    a { color: inherit; text-decoration: none; }
+    a.link { color: var(--accent-strong); font-weight: 700; text-decoration: underline; text-underline-offset: 0.18em; }
+    body[data-theme="dark"] a.link { color: var(--accent-strong); }
+    button, summary { font: inherit; }
+    code, pre { font-family: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace; }
+    .skip-link {
+      position: absolute;
+      left: 1rem;
+      top: -4rem;
+      z-index: 100;
+      padding: 0.65rem 1rem;
+      background: var(--accent);
+      color: white;
+      border-radius: var(--radius);
+      transition: top 0.2s ease;
+    }
+    .skip-link:focus { top: 1rem; }
+
+    .topbar { background: var(--surface); color: var(--text); }
+    .topbar-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      width: min(1280px, calc(100% - 2rem));
+      margin: 0 auto;
+      padding: 1.45rem 0 0.5rem;
+    }
+    .brand { display: flex; align-items: center; gap: 0.75rem; min-width: 0; }
+    .brand-mark {
+      display: inline-grid;
+      place-items: center;
+      width: 2.25rem;
+      height: 2.25rem;
+      border-radius: 6px;
+      background: var(--accent);
+      color: white;
+      font-size: 0.72rem;
+      font-weight: 900;
+      flex: 0 0 auto;
+    }
+    .brand-copy { display: grid; min-width: 0; gap: 0.08rem; }
+    .brand-title, .brand-subtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .brand-title { font-size: 0.92rem; font-weight: 720; line-height: 1.2; }
+    .brand-subtitle { color: var(--subtle); font-size: 0.74rem; line-height: 1.2; }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      flex: 0 0 auto;
+    }
+    .language-switch {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.25rem;
+      padding: 0.25rem;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface);
+      box-shadow: 0 1px 2px rgba(31, 27, 26, 0.04);
+    }
+    .language-switch button {
+      min-width: 2.8rem;
+      padding: 0.42rem 0.7rem;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+    .language-switch button[aria-pressed="true"] {
+      background: var(--accent);
+      color: white;
+    }
+    .theme-toggle, .copy-btn, .back-top {
+      border: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--text);
+      cursor: pointer;
+      border-radius: var(--radius);
+      transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
+    }
+    .theme-toggle { padding: 0.56rem 0.85rem; font-size: 0.85rem; font-weight: 700; }
+    .theme-toggle:hover, .copy-btn:hover, .back-top:hover { border-color: var(--accent); transform: translateY(-1px); }
+    :focus-visible { outline: 3px solid rgba(199, 70, 52, 0.38); outline-offset: 3px; }
+
+    .hero {
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      background:
+        linear-gradient(135deg, rgba(199, 70, 52, 0.13), transparent 44%),
+        linear-gradient(180deg, #ffffff 0%, var(--surface-soft) 100%);
+    }
+    body[data-theme="dark"] .hero {
+      background:
+        linear-gradient(135deg, rgba(199, 70, 52, 0.18), transparent 44%),
+        linear-gradient(180deg, var(--surface) 0%, var(--surface-soft) 100%);
+    }
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 360px;
+      gap: 2rem;
+      align-items: end;
+      width: min(1280px, calc(100% - 2rem));
+      margin: 0 auto;
+      padding: 4.3rem 0 3rem;
+    }
+    .hero-copy { max-width: 56rem; }
+    .eyebrow, .visual-caption, .objective-label, .table-label {
+      color: var(--accent-strong);
+      font-size: 0.78rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+    h1, h2, h3 { line-height: 1.12; letter-spacing: 0; }
+    h1 { margin: 0.6rem 0 1rem; font-size: clamp(2.35rem, 7vw, 4.15rem); max-width: 14ch; }
+    h2 { margin: 0 0 1rem; font-size: clamp(1.8rem, 4vw, 2.55rem); }
+    h3 { margin: 1.6rem 0 0.75rem; font-size: 1.25rem; }
+    p { margin: 0 0 1rem; }
+    .subtitle { max-width: 48rem; margin: 0 0 1.25rem; color: var(--muted); font-size: clamp(1.05rem, 2vw, 1.28rem); }
+    .hero-meta { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 1.1rem 0 1.25rem; }
+    .meta-pill {
+      display: inline-flex;
+      align-items: center;
+      min-height: 2rem;
+      padding: 0.28rem 0.7rem;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.68);
+      color: var(--muted);
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+    body[data-theme="dark"] .meta-pill { background: rgba(33, 29, 27, 0.72); }
+    .disclaimer, .note-box {
+      border: 1px solid rgba(199, 70, 52, 0.22);
+      border-left: 4px solid var(--accent);
+      border-radius: var(--radius);
+      background: var(--accent-soft);
+      padding: 1rem;
+      color: var(--muted);
+    }
+    .disclaimer strong, .note-box strong { display: block; color: var(--text); margin-bottom: 0.35rem; }
+    .hero-visual {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface);
+      box-shadow: var(--shadow);
+      padding: 1.1rem;
+    }
+    .hero-highlights { display: grid; gap: 0.75rem; margin-top: 1rem; }
+    .highlight {
+      display: grid;
+      gap: 0.2rem;
+      padding: 0.8rem;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface-soft);
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    .highlight b { color: var(--text); }
+
+    .page-grid {
+      display: grid;
+      grid-template-columns: 280px minmax(0, 1fr);
+      gap: 2rem;
+      width: min(1280px, calc(100% - 2rem));
+      margin: 0 auto;
+      padding: 2.3rem 0 4rem;
+    }
+    .toc {
+      position: sticky;
+      top: 1rem;
+      align-self: start;
+      max-height: calc(100vh - 2rem);
+      overflow: auto;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface);
+      padding: 1rem;
+    }
+    .toc-title { margin: 0 0 0.75rem; color: var(--subtle); font-size: 0.78rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; }
+    .toc ol { display: grid; gap: 0.25rem; list-style: none; margin: 0; padding: 0; }
+    .toc a {
+      display: block;
+      padding: 0.55rem 0.65rem;
+      border-radius: 6px;
+      color: var(--muted);
+      font-size: 0.92rem;
+      font-weight: 700;
+    }
+    .toc a:hover, .toc a:focus { background: var(--surface-soft); color: var(--text); }
+    .article { min-width: 0; }
+    .article-section {
+      border-top: 1px solid var(--line);
+      padding: 2.5rem 0;
+      scroll-margin-top: 6rem;
+    }
+    .article-section:first-child { border-top: 0; padding-top: 0.35rem; }
+    .content-card {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface);
+      padding: 1.1rem;
+      box-shadow: 0 1px 2px rgba(31, 27, 26, 0.03);
+    }
+    .two-up, .term-grid, .documentation-grid, .glossary-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1rem;
+      margin: 1rem 0;
+    }
+    .term-card, .documentation-group, .glossary-term {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface);
+      padding: 1rem;
+    }
+    .term-card h3, .documentation-group h3, .glossary-term h3 { margin-top: 0; }
+    .component-list { display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0; margin: 1rem 0; list-style: none; }
+    .component-list li {
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: var(--surface-soft);
+      padding: 0.35rem 0.7rem;
+      color: var(--muted);
+      font-size: 0.86rem;
+      font-weight: 700;
+    }
+    .benefits { margin: 1rem 0; padding-left: 1rem; border-left: 4px solid var(--green); color: var(--muted); }
+    .benefits li { margin: 0.35rem 0; }
+    .table-wrap {
+      overflow-x: auto;
+      margin: 1rem 0;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--surface);
+    }
+    .data-table { width: 100%; min-width: 720px; border-collapse: collapse; }
+    .data-table th, .data-table td { padding: 0.8rem; border-bottom: 1px solid var(--line); vertical-align: top; text-align: left; }
+    .data-table th { background: var(--surface-soft); color: var(--text); font-size: 0.86rem; }
+    .data-table td { color: var(--muted); }
+    .article code:not(pre code) {
+      padding: 0.08rem 0.28rem;
+      border: 1px solid var(--line);
+      border-radius: 5px;
+      background: var(--surface-soft);
+      color: var(--accent-strong);
+      overflow-wrap: break-word;
+    }
+
+    .code-card {
+      overflow: hidden;
+      margin: 1rem 0;
+      border: 1px solid rgba(120, 113, 108, 0.35);
+      border-radius: var(--radius);
+      background: #171412;
+      box-shadow: 0 8px 24px rgba(31, 27, 26, 0.12);
+    }
+    .code-bash {
+      background: #111917;
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+    .code-sql {
+      background: #101922;
+      border-color: rgba(14, 165, 233, 0.35);
+    }
+    .code-java {
+      background: #17130d;
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+    .code-text {
+      background: #171412;
+      border-color: rgba(120, 113, 108, 0.35);
+    }
+    .code-diagram {
+      background: #191511;
+      border-color: rgba(251, 146, 60, 0.35);
+    }
+    .code-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      padding: 0.5rem 1rem;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      color: #e7e5e4;
+    }
+    .code-type {
+      color: #e7e5e4;
+      font-size: 0.75rem;
+      font-weight: 600;
+      line-height: 1rem;
+      text-transform: uppercase;
+    }
+    .copy-btn {
+      min-width: 4.2rem;
+      padding: 0.25rem 0.75rem;
+      border-color: rgba(255, 255, 255, 0.18);
+      background: rgba(255, 255, 255, 0.08);
+      color: #ffffff;
+      font-size: 0.75rem;
+      font-weight: 600;
+      line-height: 1rem;
+      transition: background 160ms ease, border-color 160ms ease;
+    }
+    .copy-btn:hover {
+      background: rgba(255, 255, 255, 0.18);
+    }
+    .copy-btn:focus-visible {
+      outline: 2px solid rgba(255, 255, 255, 0.65);
+      outline-offset: 2px;
+    }
+    .code-description,
+    .code-note {
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      color: #e7e5e4;
+      font-size: 0.875rem;
+      font-weight: 400;
+      line-height: 1.5rem;
+      padding: 0.75rem 1rem;
+    }
+    .code-description {
+      display: flex;
+      gap: 0.55rem;
+    }
+    .code-note {
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      border-bottom: 0;
+    }
+    .code-description .objective-label {
+      color: #f0b9ae;
+      font-size: 0.72rem;
+      flex: 0 0 auto;
+    }
+    .code-card pre {
+      margin: 0;
+      padding: 1rem;
+      overflow-x: auto;
+      color: #f5f5f4;
+      font-size: 13px;
+      line-height: 24px;
+      font-weight: 400;
+      white-space: pre;
+      -webkit-font-smoothing: antialiased;
+    }
+    .code-card pre code {
+      color: inherit;
+      font: inherit;
+      font-weight: 400;
+    }
+    .code-highlight {
+      background: rgba(52, 211, 153, 0.15);
+      color: #a7f3d0;
+      font-weight: 400;
+    }
+    .code-scroll::-webkit-scrollbar {
+      height: 10px;
+      width: 10px;
+    }
+    .code-scroll::-webkit-scrollbar-track {
+      background: rgba(255,255,255,0.08);
+    }
+    .code-scroll::-webkit-scrollbar-thumb {
+      background: rgba(255,255,255,0.28);
+      border-radius: 999px;
+    }
+
+    .site-footer {
+      border-top: 1px solid var(--line);
+      background: var(--surface);
+      color: var(--muted);
+      padding: 2rem 0;
+    }
+    .site-footer-inner { width: min(1280px, calc(100% - 2rem)); margin: 0 auto; }
+    .site-footer .disclaimer { margin-bottom: 1rem; }
+    .back-top {
+      position: fixed;
+      right: 1rem;
+      bottom: 1rem;
+      z-index: 40;
+      padding: 0.65rem 0.85rem;
+      opacity: 0;
+      pointer-events: none;
+    }
+    .back-top.is-visible { opacity: 1; pointer-events: auto; }
+
+    @media (max-width: 1040px) {
+      .hero-grid, .page-grid { grid-template-columns: 1fr; }
+      h1 { max-width: 100%; }
+      .toc { position: static; max-height: none; }
+      .toc ol { display: flex; overflow-x: auto; padding-bottom: 0.25rem; }
+      .toc li { flex: 0 0 auto; }
+      .toc a { white-space: nowrap; }
+    }
+    @media (max-width: 760px) {
+      .topbar-inner { align-items: stretch; flex-direction: column; }
+      .top-actions { width: 100%; flex-wrap: wrap; }
+      .language-switch { flex: 1 1 auto; justify-content: center; }
+      .theme-toggle { width: 100%; }
+      .hero-grid { padding: 3rem 0 2rem; }
+      .two-up, .term-grid, .documentation-grid, .glossary-grid { grid-template-columns: 1fr; }
+      .code-description { flex-direction: column; gap: 0.2rem; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip-link" href="#article">Saltar al contenido</a>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="#top" aria-label="Volver al inicio">
+        <span class="brand-mark">ORA</span>
+        <span class="brand-copy">
+          <span class="brand-title">Diagnostico Oracle Database</span>
+          <span class="brand-subtitle">Compilacion nativa PL/SQL</span>
+        </span>
+      </a>
+      <div class="top-actions">
+        <div class="language-switch" aria-label="Idioma">
+          <button type="button" data-lang="es" aria-pressed="true">ES</button>
+          <button type="button" data-lang="en" aria-pressed="false">EN</button>
+          <button type="button" data-lang="pt" aria-pressed="false">PT</button>
+        </div>
+        <button class="theme-toggle" type="button" aria-pressed="false">Modo oscuro</button>
+      </div>
+    </div>
+  </header>
+
+  <span id="top" aria-hidden="true"></span>
+
+  <section class="hero" aria-labelledby="page-title">
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <div class="eyebrow">Oracle Database 19c RU 19.28+ · Oracle Linux 8</div>
+        <h1 id="page-title">ORA-06590 con PL/SQL nativo y /dev/shm</h1>
+        <p class="subtitle">Guia consolidada para entender por que falla la compilacion NATIVE despues de RU 19.28, como confirmarlo y que validar antes de cambiar el montaje de memoria compartida.</p>
+        <div class="hero-meta" aria-label="Metadatos del articulo">
+          <span class="meta-pill">Fuentes base: 12 Nov 2025</span>
+          <span class="meta-pill">Verificacion publica: 12 Jun 2026</span>
+          <span class="meta-pill">Audiencia: DBA / Plataforma Linux</span>
+        </div>
+        <aside class="disclaimer">
+          <strong>Uso educativo y validacion requerida</strong>
+          Este contenido es solo para fines educativos y de planificacion. Aplique cada comando y configuracion primero en un entorno no productivo que refleje su plataforma objetivo, version del producto, red, seguridad, carga de trabajo, integraciones y requisitos de conmutacion por error. Los valores recomendados aqui pueden no funcionar en su entorno especifico, pueden requerir aprobacion de control de cambios y pueden afectar disponibilidad, rendimiento, seguridad, enrutamiento, comportamiento transaccional, uso de recursos o ubicacion operativa. Valide con duenos de aplicacion, administradores, equipos de red, equipos de seguridad y guia del proveedor antes de usar cualquier ajuste en produccion.
+        </aside>
+      </div>
+      <aside class="hero-visual" aria-label="Cobertura de la guia">
+        <div class="visual-caption">Cobertura de la guia</div>
+        <div class="hero-highlights">
+          <div class="highlight"><b>Sintoma</b><span>ORA-06590 al recompilar unidades PL/SQL con PLSQL_CODE_TYPE en NATIVE.</span></div>
+          <div class="highlight"><b>Patron observado</b><span>Ambientes que funcionaban en RU 19.27 fallan despues de RU 19.28 o 19.29.</span></div>
+          <div class="highlight"><b>Punto critico</b><span>/dev/shm en Oracle Linux 8 suele estar protegido con noexec.</span></div>
+          <div class="highlight"><b>Accion</b><span>Validar montaje, evidencias de DBA_ERRORS y aprobacion de seguridad antes de usar exec.</span></div>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <div class="page-grid">
+    <nav class="toc" aria-label="Tabla de contenido">
+      <p class="toc-title">Contenido</p>
+      <ol>
+        <li><a href="#resumen">Resumen ejecutivo</a></li>
+        <li><a href="#sintoma">Sintoma y alcance</a></li>
+        <li><a href="#mecanismo">Mecanismo tecnico</a></li>
+        <li><a href="#diagnostico">Diagnostico</a></li>
+        <li><a href="#remediacion">Remediacion</a></li>
+        <li><a href="#riesgos">Riesgos y controles</a></li>
+        <li><a href="#referencias">Referencias</a></li>
+        <li><a href="#glosario">Glosario</a></li>
+      </ol>
+    </nav>
+
+    <main id="article" class="article">
+      <section id="resumen" class="article-section">
+        <h2>Resumen ejecutivo</h2>
+        <div class="content-card">
+          <p>Los dos articulos de origen describen el mismo incidente desde angulos complementarios: el primero explica el cambio operativo observado despues de aplicar Oracle Database RU 19.28, y el segundo profundiza en la diferencia entre Oracle Linux 7 y Oracle Linux 8 alrededor de <code>/dev/shm</code>.</p>
+          <p>La conclusion consolidada es practica: cuando una unidad PL/SQL se compila en modo <code>NATIVE</code>, Oracle necesita ejecutar codigo nativo desde memoria compartida. En el caso observado, despues de RU 19.28, el proceso queda expuesto a la politica <code>noexec</code> de <code>/dev/shm</code> en Oracle Linux 8, y la compilacion falla con <code>ORA-06590</code>.</p>
+        </div>
+        <ul class="component-list" aria-label="Conceptos clave">
+          <li>Oracle Database 19c</li>
+          <li>Actualizacion RU 19.28+</li>
+          <li>PLSQL_CODE_TYPE=NATIVE</li>
+          <li>Oracle Linux 8</li>
+          <li>/dev/shm</li>
+          <li>noexec</li>
+        </ul>
+      </section>
+
+      <section id="sintoma" class="article-section">
+        <h2>Sintoma y alcance</h2>
+        <p>El error aparece al compilar funciones, procedimientos o paquetes PL/SQL en modo nativo despues de aplicar RU 19.28. Segun la fuente base, el mismo entorno compilaba sin error con RU 19.27 y el comportamiento tambien se reprodujo en RU 19.29 cuando el parcheo partia de una ruta distinta a RU 19.27.</p>
+        <div class="code-card code-text">
+          <div class="code-toolbar">
+            <span class="code-type">Salida</span>
+            <button class="copy-btn" type="button">Copiar</button>
+          </div>
+          <div class="code-description">
+            <span class="objective-label">Objetivo:</span>
+            <span>Reconocer el mensaje reportado durante la compilacion nativa.</span>
+          </div>
+          <pre class="code-scroll"><code>ORA-06590: PL/SQL: Native mode requires execute privileges on the shared memory object directory</code></pre>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table">
+            <caption class="table-label">Matriz de observacion</caption>
+            <thead>
+              <tr>
+                <th>Elemento</th>
+                <th>Observacion consolidada</th>
+                <th>Implicacion</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Version Oracle Database</td>
+                <td>19c RU 19.28 y casos observados en RU 19.29.</td>
+                <td>Validar el RU exacto antes de tratarlo como un problema de sistema operativo.</td>
+              </tr>
+              <tr>
+                <td>Sistema operativo</td>
+                <td>Oracle Linux 8 expone <code>/dev/shm</code> como montaje tmpfs gestionado por systemd.</td>
+                <td>La opcion <code>noexec</code> puede impedir la ejecucion requerida por PL/SQL nativo.</td>
+              </tr>
+              <tr>
+                <td>Modo PL/SQL</td>
+                <td>El problema se activa al usar <code>PLSQL_CODE_TYPE=NATIVE</code>.</td>
+                <td>Las unidades interpretadas no ejercen el mismo camino de ejecucion nativa.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="mecanismo" class="article-section">
+        <h2>Mecanismo tecnico</h2>
+        <div class="two-up">
+          <div class="term-card">
+            <h3>Que hace PL/SQL nativo</h3>
+            <p>Oracle documenta que <code>PLSQL_CODE_TYPE</code> controla si las unidades PL/SQL se compilan como bytecode interpretado o como codigo nativo de maquina. En modo nativo, el codigo se ejecuta sin la sobrecarga del interprete.</p>
+          </div>
+          <div class="term-card">
+            <h3>Donde entra /dev/shm</h3>
+            <p><code>/dev/shm</code> es un tmpfs usado para memoria compartida POSIX. Si el montaje tiene <code>noexec</code>, el sistema impide ejecutar binarios o codigo desde esa ubicacion.</p>
+          </div>
+        </div>
+        <p>Los articulos fuente proponen que el cambio no esta en Oracle Linux por si solo, sino en la estrategia interna de Oracle Database desde RU 19.28: la compilacion/carga nativa dependeria mas de areas temporales en memoria compartida. Por eso un montaje <code>/dev/shm</code> con <code>noexec</code> deja de ser transparente.</p>
+        <div class="note-box">
+          <strong>Nota de fidelidad tecnica</strong>
+          La documentacion publica de Oracle confirma el comportamiento general de PL/SQL nativo y el parametro <code>PLSQL_CODE_TYPE</code>. La relacion especifica RU 19.28 + <code>/dev/shm noexec</code> se conserva como observacion del caso fuente y de la atencion indicada por MOS/SR en el articulo original.
+        </div>
+      </section>
+
+      <section id="diagnostico" class="article-section">
+        <h2>Diagnostico</h2>
+        <p>La validacion debe demostrar tres cosas: el modo de compilacion solicitado, el error registrado por la base de datos y el estado real del montaje <code>/dev/shm</code> en el host.</p>
+        <div class="code-card code-sql">
+          <div class="code-toolbar">
+            <span class="code-type">SQL</span>
+            <button class="copy-btn" type="button">Copiar</button>
+          </div>
+          <div class="code-description">
+            <span class="objective-label">Objetivo:</span>
+            <span>Confirmar el valor de PLSQL_CODE_TYPE en la sesion actual.</span>
+          </div>
+          <pre class="code-scroll"><code>SET LINESIZE 220
+SET PAGESIZE 100
+SET TRIMSPOOL ON
+SET TAB OFF
+COLUMN parameter FORMAT A24
+COLUMN value FORMAT A24
+
+SELECT
+  name  AS parameter,
+  value AS value
+FROM v$parameter
+WHERE name = 'plsql_code_type';</code></pre>
+        </div>
+        <div class="code-card code-sql">
+          <div class="code-toolbar">
+            <span class="code-type">SQL</span>
+            <button class="copy-btn" type="button">Copiar</button>
+          </div>
+          <div class="code-description">
+            <span class="objective-label">Objetivo:</span>
+            <span>Recompilar una unidad especifica en modo NATIVE para reproducir o descartar el error.</span>
+          </div>
+          <pre class="code-scroll"><code>SET LINESIZE 220
+SET PAGESIZE 100
+SET TRIMSPOOL ON
+SET TAB OFF
+
+ALTER PROCEDURE hr.nombre_procedimiento
+  COMPILE PLSQL_CODE_TYPE=NATIVE REUSE SETTINGS;</code></pre>
+        </div>
+        <div class="code-card code-sql">
+          <div class="code-toolbar">
+            <span class="code-type">SQL</span>
+            <button class="copy-btn" type="button">Copiar</button>
+          </div>
+          <div class="code-description">
+            <span class="objective-label">Objetivo:</span>
+            <span>Consultar DBA_ERRORS para capturar la evidencia del fallo de compilacion.</span>
+          </div>
+          <pre class="code-scroll"><code>SET LINESIZE 220
+SET PAGESIZE 100
+SET TRIMSPOOL ON
+SET TAB OFF
+COLUMN owner FORMAT A20
+COLUMN name FORMAT A32
+COLUMN type FORMAT A16
+COLUMN text FORMAT A100
+
+SELECT
+  owner,
+  name,
+  type,
+  line,
+  position,
+  text
+FROM dba_errors
+WHERE owner = 'HR'
+  AND name = 'NOMBRE_PROCEDIMIENTO'
+ORDER BY sequence;</code></pre>
+        </div>
+        <div class="code-card code-bash">
+          <div class="code-toolbar">
+            <span class="code-type">Bash</span>
+            <button class="copy-btn" type="button">Copiar</button>
+          </div>
+          <div class="code-description">
+            <span class="objective-label">Objetivo:</span>
+            <span>Verificar si /dev/shm esta montado con noexec en Oracle Linux.</span>
+          </div>
+          <pre class="code-scroll"><code>findmnt -no TARGET,FSTYPE,OPTIONS /dev/shm
+mount | grep ' /dev/shm '</code></pre>
+        </div>
+        <div class="code-card code-text">
+          <div class="code-toolbar">
+            <span class="code-type">Salida</span>
+            <button class="copy-btn" type="button">Copiar</button>
+          </div>
+          <div class="code-description">
+            <span class="objective-label">Objetivo:</span>
+            <span>Identificar la opcion que bloquea la ejecucion desde memoria compartida.</span>
+          </div>
+          <pre class="code-scroll"><code>/dev/shm tmpfs rw,nosuid,nodev,noexec,relatime</code></pre>
+        </div>
+      </section>
+
+      <section id="remediacion" class="article-section">
+        <h2>Remediacion</h2>
+        <p>La correccion operacional propuesta por la fuente es remontar <code>/dev/shm</code> con <code>exec</code> y persistir el cambio en <code>/etc/fstab</code>. Este cambio debe pasar por revision de seguridad porque elimina una restriccion deliberada del montaje.</p>
+        <div class="code-card code-bash">
+          <div class="code-toolbar">
+            <span class="code-type">Bash</span>
+            <button class="copy-btn" type="button">Copiar</button>
+          </div>
+          <div class="code-description">
+            <span class="objective-label">Objetivo:</span>
+            <span>Aplicar un cambio temporal para validar que el error desaparece.</span>
+          </div>
+          <pre class="code-scroll"><code>sudo mount -o remount,exec /dev/shm</code></pre>
+        </div>
+        <div class="code-card code-text">
+          <div class="code-toolbar">
+            <span class="code-type">Texto</span>
+            <button class="copy-btn" type="button">Copiar</button>
+          </div>
+          <div class="code-description">
+            <span class="objective-label">Objetivo:</span>
+            <span>Persistir el montaje sin noexec en /etc/fstab despues de aprobacion formal.</span>
+          </div>
+          <pre class="code-scroll"><code># Error en compilacion de objetos NATIVE en Oracle Database
+# ORA-06590: PL/SQL nativo requiere privilegios de ejecucion en el directorio de objetos de memoria compartida
+# tmpfs          /dev/shm        tmpfs  defaults,nodev,nosuid,noexec   0 0
+tmpfs            /dev/shm        tmpfs  defaults,nodev,nosuid          0 0</code></pre>
+        </div>
+        <div class="code-card code-sql">
+          <div class="code-toolbar">
+            <span class="code-type">SQL</span>
+            <button class="copy-btn" type="button">Copiar</button>
+          </div>
+          <div class="code-description">
+            <span class="objective-label">Objetivo:</span>
+            <span>Validar la recompilacion despues del cambio de montaje.</span>
+          </div>
+          <pre class="code-scroll"><code>SET LINESIZE 220
+SET PAGESIZE 100
+SET TRIMSPOOL ON
+SET TAB OFF
+COLUMN owner FORMAT A20
+COLUMN object_name FORMAT A32
+COLUMN object_type FORMAT A18
+COLUMN status FORMAT A10
+
+ALTER PROCEDURE hr.nombre_procedimiento
+  COMPILE PLSQL_CODE_TYPE=NATIVE REUSE SETTINGS;
+
+SELECT
+  owner,
+  object_name,
+  object_type,
+  status
+FROM dba_objects
+WHERE owner = 'HR'
+  AND object_name = 'NOMBRE_PROCEDIMIENTO';</code></pre>
+        </div>
+      </section>
+
+      <section id="riesgos" class="article-section">
+        <h2>Riesgos y controles</h2>
+        <p>No trate el cambio como una simple correccion de DBA. <code>noexec</code> existe para reducir la ejecucion de artefactos temporales desde memoria compartida. Habilitar <code>exec</code> puede ser aceptable para una plataforma concreta, pero debe quedar documentado.</p>
+        <ul class="benefits">
+          <li>Ejecute primero la prueba con <code>mount -o remount,exec /dev/shm</code> en un ambiente no productivo.</li>
+          <li>Registre evidencia antes y despues: RU instalado, salida de <code>findmnt</code>, <code>DBA_ERRORS</code> y recompilacion exitosa.</li>
+          <li>Coordine con seguridad Linux, dueños de aplicacion y Oracle Support cuando el ambiente sea critico.</li>
+          <li>Si no necesita NATIVE para esa unidad, evalue compilarla como <code>INTERPRETED</code> mientras se completa el analisis de cambio.</li>
+        </ul>
+        <div class="code-card code-sql">
+          <div class="code-toolbar">
+            <span class="code-type">SQL</span>
+            <button class="copy-btn" type="button">Copiar</button>
+          </div>
+          <div class="code-description">
+            <span class="objective-label">Objetivo:</span>
+            <span>Usar INTERPRETED como mitigacion temporal para una unidad especifica.</span>
+          </div>
+          <pre class="code-scroll"><code>SET LINESIZE 220
+SET PAGESIZE 100
+SET TRIMSPOOL ON
+SET TAB OFF
+
+ALTER PROCEDURE hr.nombre_procedimiento
+  COMPILE PLSQL_CODE_TYPE=INTERPRETED REUSE SETTINGS;</code></pre>
+        </div>
+      </section>
+
+      <section id="referencias" class="article-section">
+        <h2>Referencias</h2>
+        <div class="documentation-grid">
+          <div class="documentation-group">
+            <h3>Blogs consolidados</h3>
+            <p><a class="link" href="https://oracledbacr.blogspot.com/2025/11/ora-06590-plsql-native-mode-requires.html">ORA-06590 despues de aplicar RU 19.28 en Oracle Linux 8.x</a></p>
+            <p><a class="link" href="https://oracledbacr.blogspot.com/2025/11/explicacion-tecnica-del-error-ora-06590.html">Explicacion tecnica del error ORA-06590</a></p>
+          </div>
+          <div class="documentation-group">
+            <h3>Documentacion oficial de Oracle</h3>
+            <p><a class="link" href="https://docs.oracle.com/en/database/oracle/oracle-database/19/refrn/PLSQL_CODE_TYPE.html">Parametro PLSQL_CODE_TYPE</a></p>
+            <p><a class="link" href="https://docs.oracle.com/en/database/oracle/oracle-database/19/lnpls/compiling-pl-sql-units-native-execution.html">Compilacion de unidades PL/SQL para ejecucion nativa</a></p>
+          </div>
+        </div>
+      </section>
+
+      <section id="glosario" class="article-section">
+        <h2>Glosario</h2>
+        <div class="glossary-grid">
+          <div class="glossary-term">
+            <h3>ORA-06590</h3>
+            <p>Error reportado cuando el modo nativo de PL/SQL no puede ejecutar desde el directorio de objetos de memoria compartida requerido.</p>
+          </div>
+          <div class="glossary-term">
+            <h3>PLSQL_CODE_TYPE</h3>
+            <p>Parametro de compilacion que acepta <code>INTERPRETED</code> o <code>NATIVE</code> y queda persistido con cada unidad PL/SQL compilada.</p>
+          </div>
+          <div class="glossary-term">
+            <h3>/dev/shm</h3>
+            <p>Sistema de archivos tmpfs usado por Linux para memoria compartida POSIX y otros objetos temporales en RAM.</p>
+          </div>
+          <div class="glossary-term">
+            <h3>noexec</h3>
+            <p>Opcion de montaje que impide ejecutar archivos desde un sistema de archivos. En este caso puede bloquear el camino de PL/SQL nativo.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <div class="site-footer-inner">
+      <aside class="disclaimer">
+        <strong>Uso educativo y validacion requerida</strong>
+        Este contenido es solo para fines educativos y de planificacion. Aplique cada comando y configuracion primero en un entorno no productivo que refleje su plataforma objetivo, version del producto, red, seguridad, carga de trabajo, integraciones y requisitos de conmutacion por error. Los valores recomendados aqui pueden no funcionar en su entorno especifico, pueden requerir aprobacion de control de cambios y pueden afectar disponibilidad, rendimiento, seguridad, enrutamiento, comportamiento transaccional, uso de recursos o ubicacion operativa. Valide con duenos de aplicacion, administradores, equipos de red, equipos de seguridad y guia del proveedor antes de usar cualquier ajuste en produccion.
+      </aside>
+      <p>Articulo consolidado desde fuentes publicas y documentacion oficial de Oracle. Ultima verificacion local: 12 Jun 2026.</p>
+    </div>
+  </footer>
+
+  <button class="back-top" type="button" aria-label="Volver arriba">Arriba</button>
+
+  <script>
+    (function () {
+      var body = document.body;
+      var themeButton = document.querySelector(".theme-toggle");
+      var backTop = document.querySelector(".back-top");
+      var savedTheme = localStorage.getItem("ora06590-theme");
+      var prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      var initialTheme = savedTheme || (prefersDark ? "dark" : "light");
+      var languageButtons = Array.prototype.slice.call(document.querySelectorAll("[data-lang]"));
+      var allowedLanguages = ["es", "en", "pt"];
+      var urlLanguage = new URLSearchParams(window.location.search).get("lang");
+      var savedLanguage = localStorage.getItem("ora06590-language");
+      var currentLanguage = allowedLanguages.indexOf(urlLanguage) > -1 ? urlLanguage : (allowedLanguages.indexOf(savedLanguage) > -1 ? savedLanguage : "es");
+      var pageCopy = {
+        es: {
+          title: "ORA-06590 despues de RU 19.28: PL/SQL nativo, /dev/shm y Oracle Linux 8",
+          description: "Guia tecnica consolidada para diagnosticar y corregir ORA-06590 al compilar PL/SQL en modo NATIVE despues de Oracle Database RU 19.28 sobre Oracle Linux 8.",
+          themeDark: "Modo oscuro",
+          themeLight: "Modo claro",
+          copied: "Copiado",
+          langLabel: "Idioma",
+          skip: "Saltar al contenido",
+          brandAria: "Volver al inicio",
+          heroAria: "Cobertura de la guia",
+          tocAria: "Tabla de contenido",
+          backTopAria: "Volver arriba"
+        },
+        en: {
+          title: "ORA-06590 after RU 19.28: Native PL/SQL, /dev/shm, and Oracle Linux 8",
+          description: "Consolidated technical guide to diagnose and fix ORA-06590 when compiling PL/SQL in NATIVE mode after Oracle Database RU 19.28 on Oracle Linux 8.",
+          themeDark: "Dark mode",
+          themeLight: "Light mode",
+          copied: "Copied",
+          langLabel: "Language",
+          skip: "Skip to content",
+          brandAria: "Back to top",
+          heroAria: "Guide coverage",
+          tocAria: "Table of contents",
+          backTopAria: "Back to top"
+        },
+        pt: {
+          title: "ORA-06590 apos RU 19.28: PL/SQL nativo, /dev/shm e Oracle Linux 8",
+          description: "Guia tecnico consolidado para diagnosticar e corrigir ORA-06590 ao compilar PL/SQL em modo NATIVE apos Oracle Database RU 19.28 no Oracle Linux 8.",
+          themeDark: "Modo escuro",
+          themeLight: "Modo claro",
+          copied: "Copiado",
+          langLabel: "Idioma",
+          skip: "Ir para o conteudo",
+          brandAria: "Voltar ao inicio",
+          heroAria: "Cobertura do guia",
+          tocAria: "Sumario",
+          backTopAria: "Voltar ao topo"
+        }
+      };
+      var translations = {
+        "Saltar al contenido": {
+          en: "Skip to content",
+          pt: "Ir para o conteudo"
+        },
+        "Diagnostico Oracle Database": {
+          en: "Oracle Database Diagnostics",
+          pt: "Diagnostico Oracle Database"
+        },
+        "Compilacion nativa PL/SQL": {
+          en: "Native PL/SQL Compilation",
+          pt: "Compilacao nativa PL/SQL"
+        },
+        "ORA-06590 con PL/SQL nativo y /dev/shm": {
+          en: "ORA-06590 with Native PL/SQL and /dev/shm",
+          pt: "ORA-06590 com PL/SQL nativo e /dev/shm"
+        },
+        "Guia consolidada para entender por que falla la compilacion NATIVE despues de RU 19.28, como confirmarlo y que validar antes de cambiar el montaje de memoria compartida.": {
+          en: "Consolidated guide to understand why NATIVE compilation fails after RU 19.28, how to confirm it, and what to validate before changing the shared-memory mount.",
+          pt: "Guia consolidado para entender por que a compilacao NATIVE falha apos RU 19.28, como confirmar o problema e o que validar antes de alterar a montagem de memoria compartilhada."
+        },
+        "Fuentes base: 12 Nov 2025": {
+          en: "Base sources: Nov 12, 2025",
+          pt: "Fontes base: 12 nov 2025"
+        },
+        "Verificacion publica: 12 Jun 2026": {
+          en: "Public verification: Jun 12, 2026",
+          pt: "Verificacao publica: 12 jun 2026"
+        },
+        "Audiencia: DBA / Plataforma Linux": {
+          en: "Audience: DBA / Linux platform",
+          pt: "Publico: DBA / Plataforma Linux"
+        },
+        "Uso educativo y validacion requerida": {
+          en: "Educational use and validation required",
+          pt: "Uso educacional e validacao obrigatoria"
+        },
+        "Este contenido es solo para fines educativos y de planificacion. Aplique cada comando y configuracion primero en un entorno no productivo que refleje su plataforma objetivo, version del producto, red, seguridad, carga de trabajo, integraciones y requisitos de conmutacion por error. Los valores recomendados aqui pueden no funcionar en su entorno especifico, pueden requerir aprobacion de control de cambios y pueden afectar disponibilidad, rendimiento, seguridad, enrutamiento, comportamiento transaccional, uso de recursos o ubicacion operativa. Valide con duenos de aplicacion, administradores, equipos de red, equipos de seguridad y guia del proveedor antes de usar cualquier ajuste en produccion.": {
+          en: "This content is for educational and planning purposes only. Apply every command and configuration first in a non-production environment that mirrors your target platform, product version, network, security, workload, integrations, and failover requirements. The recommended values shown here may not work in your specific environment, may require change-control approval, and can affect availability, performance, security, routing, transaction behavior, resource use, or operational placement. Validate with application owners, administrators, network teams, security teams, and vendor guidance before using any setting in production.",
+          pt: "Este conteudo e apenas para fins educacionais e de planejamento. Aplique cada comando e configuracao primeiro em um ambiente nao produtivo que reflita sua plataforma alvo, versao do produto, rede, seguranca, carga de trabalho, integracoes e requisitos de failover. Os valores recomendados aqui podem nao funcionar no seu ambiente especifico, podem exigir aprovacao de controle de mudancas e podem afetar disponibilidade, desempenho, seguranca, roteamento, comportamento transacional, uso de recursos ou posicionamento operacional. Valide com donos de aplicacao, administradores, equipes de rede, equipes de seguranca e orientacao do fornecedor antes de usar qualquer ajuste em producao."
+        },
+        "Cobertura de la guia": {
+          en: "Guide coverage",
+          pt: "Cobertura do guia"
+        },
+        "Sintoma": {
+          en: "Symptom",
+          pt: "Sintoma"
+        },
+        "ORA-06590 al recompilar unidades PL/SQL con PLSQL_CODE_TYPE en NATIVE.": {
+          en: "ORA-06590 when recompiling PL/SQL units with PLSQL_CODE_TYPE set to NATIVE.",
+          pt: "ORA-06590 ao recompilar unidades PL/SQL com PLSQL_CODE_TYPE em NATIVE."
+        },
+        "Patron observado": {
+          en: "Observed pattern",
+          pt: "Padrao observado"
+        },
+        "Ambientes que funcionaban en RU 19.27 fallan despues de RU 19.28 o 19.29.": {
+          en: "Environments that worked on RU 19.27 fail after RU 19.28 or 19.29.",
+          pt: "Ambientes que funcionavam no RU 19.27 falham apos RU 19.28 ou 19.29."
+        },
+        "Punto critico": {
+          en: "Critical point",
+          pt: "Ponto critico"
+        },
+        "/dev/shm en Oracle Linux 8 suele estar protegido con noexec.": {
+          en: "/dev/shm on Oracle Linux 8 is commonly protected with noexec.",
+          pt: "/dev/shm no Oracle Linux 8 geralmente esta protegido com noexec."
+        },
+        "Accion": {
+          en: "Action",
+          pt: "Acao"
+        },
+        "Validar montaje, evidencias de DBA_ERRORS y aprobacion de seguridad antes de usar exec.": {
+          en: "Validate the mount, DBA_ERRORS evidence, and security approval before using exec.",
+          pt: "Valide a montagem, as evidencias em DBA_ERRORS e a aprovacao de seguranca antes de usar exec."
+        },
+        "Contenido": {
+          en: "Contents",
+          pt: "Conteudo"
+        },
+        "Resumen ejecutivo": {
+          en: "Executive summary",
+          pt: "Resumo executivo"
+        },
+        "Sintoma y alcance": {
+          en: "Symptom and scope",
+          pt: "Sintoma e escopo"
+        },
+        "Mecanismo tecnico": {
+          en: "Technical mechanism",
+          pt: "Mecanismo tecnico"
+        },
+        "Diagnostico": {
+          en: "Diagnosis",
+          pt: "Diagnostico"
+        },
+        "Remediacion": {
+          en: "Remediation",
+          pt: "Remediacao"
+        },
+        "Riesgos y controles": {
+          en: "Risks and controls",
+          pt: "Riscos e controles"
+        },
+        "Referencias": {
+          en: "References",
+          pt: "Referencias"
+        },
+        "Glosario": {
+          en: "Glossary",
+          pt: "Glossario"
+        },
+        "Los dos articulos de origen describen el mismo incidente desde angulos complementarios: el primero explica el cambio operativo observado despues de aplicar Oracle Database RU 19.28, y el segundo profundiza en la diferencia entre Oracle Linux 7 y Oracle Linux 8 alrededor de /dev/shm.": {
+          en: "The two source articles describe the same incident from complementary angles: the first explains the operational change observed after applying Oracle Database RU 19.28, and the second expands on the difference between Oracle Linux 7 and Oracle Linux 8 around /dev/shm.",
+          pt: "Os dois artigos de origem descrevem o mesmo incidente por angulos complementares: o primeiro explica a mudanca operacional observada apos aplicar Oracle Database RU 19.28, e o segundo aprofunda a diferenca entre Oracle Linux 7 e Oracle Linux 8 em torno de /dev/shm."
+        },
+        "La conclusion consolidada es practica: cuando una unidad PL/SQL se compila en modo NATIVE, Oracle necesita ejecutar codigo nativo desde memoria compartida. En el caso observado, despues de RU 19.28, el proceso queda expuesto a la politica noexec de /dev/shm en Oracle Linux 8, y la compilacion falla con ORA-06590.": {
+          en: "The consolidated conclusion is practical: when a PL/SQL unit is compiled in NATIVE mode, Oracle needs to execute native code from shared memory. In the observed case, after RU 19.28, the process is exposed to the noexec policy on /dev/shm in Oracle Linux 8, and compilation fails with ORA-06590.",
+          pt: "A conclusao consolidada e pratica: quando uma unidade PL/SQL e compilada em modo NATIVE, o Oracle precisa executar codigo nativo a partir da memoria compartilhada. No caso observado, apos RU 19.28, o processo fica exposto a politica noexec de /dev/shm no Oracle Linux 8, e a compilacao falha com ORA-06590."
+        },
+        "Conceptos clave": {
+          en: "Key concepts",
+          pt: "Conceitos chave"
+        },
+        "Actualizacion RU 19.28+": {
+          en: "RU update 19.28+",
+          pt: "Atualizacao RU 19.28+"
+        },
+        "El error aparece al compilar funciones, procedimientos o paquetes PL/SQL en modo nativo despues de aplicar RU 19.28. Segun la fuente base, el mismo entorno compilaba sin error con RU 19.27 y el comportamiento tambien se reprodujo en RU 19.29 cuando el parcheo partia de una ruta distinta a RU 19.27.": {
+          en: "The error appears when compiling PL/SQL functions, procedures, or packages in native mode after applying RU 19.28. According to the base source, the same environment compiled without error on RU 19.27, and the behavior was also reproduced on RU 19.29 when the patching path started from a route other than RU 19.27.",
+          pt: "O erro aparece ao compilar funcoes, procedimentos ou pacotes PL/SQL em modo nativo apos aplicar RU 19.28. Segundo a fonte base, o mesmo ambiente compilava sem erro no RU 19.27, e o comportamento tambem foi reproduzido no RU 19.29 quando o caminho de patch partia de uma rota diferente de RU 19.27."
+        },
+        "Salida": {
+          en: "Output",
+          pt: "Saida"
+        },
+        "Copiar": {
+          en: "Copy",
+          pt: "Copiar"
+        },
+        "Objetivo:": {
+          en: "Objective:",
+          pt: "Objetivo:"
+        },
+        "Reconocer el mensaje reportado durante la compilacion nativa.": {
+          en: "Recognize the message reported during native compilation.",
+          pt: "Reconhecer a mensagem reportada durante a compilacao nativa."
+        },
+        "Matriz de observacion": {
+          en: "Observation matrix",
+          pt: "Matriz de observacao"
+        },
+        "Elemento": {
+          en: "Element",
+          pt: "Elemento"
+        },
+        "Observacion consolidada": {
+          en: "Consolidated observation",
+          pt: "Observacao consolidada"
+        },
+        "Implicacion": {
+          en: "Implication",
+          pt: "Implicacao"
+        },
+        "Version Oracle Database": {
+          en: "Oracle Database version",
+          pt: "Versao Oracle Database"
+        },
+        "19c RU 19.28 y casos observados en RU 19.29.": {
+          en: "19c RU 19.28 and cases observed on RU 19.29.",
+          pt: "19c RU 19.28 e casos observados no RU 19.29."
+        },
+        "Validar el RU exacto antes de tratarlo como un problema de sistema operativo.": {
+          en: "Validate the exact RU before treating it as an operating-system problem.",
+          pt: "Valide o RU exato antes de tratar isso como um problema de sistema operacional."
+        },
+        "Sistema operativo": {
+          en: "Operating system",
+          pt: "Sistema operacional"
+        },
+        "Oracle Linux 8 expone /dev/shm como montaje tmpfs gestionado por systemd.": {
+          en: "Oracle Linux 8 exposes /dev/shm as a tmpfs mount managed by systemd.",
+          pt: "Oracle Linux 8 expoe /dev/shm como uma montagem tmpfs gerenciada pelo systemd."
+        },
+        "La opcion noexec puede impedir la ejecucion requerida por PL/SQL nativo.": {
+          en: "The noexec option can prevent the execution required by native PL/SQL.",
+          pt: "A opcao noexec pode impedir a execucao exigida pelo PL/SQL nativo."
+        },
+        "Modo PL/SQL": {
+          en: "PL/SQL mode",
+          pt: "Modo PL/SQL"
+        },
+        "El problema se activa al usar PLSQL_CODE_TYPE=NATIVE.": {
+          en: "The problem is triggered when PLSQL_CODE_TYPE=NATIVE is used.",
+          pt: "O problema e acionado ao usar PLSQL_CODE_TYPE=NATIVE."
+        },
+        "Las unidades interpretadas no ejercen el mismo camino de ejecucion nativa.": {
+          en: "Interpreted units do not exercise the same native-execution path.",
+          pt: "Unidades interpretadas nao exercitam o mesmo caminho de execucao nativa."
+        },
+        "Que hace PL/SQL nativo": {
+          en: "What native PL/SQL does",
+          pt: "O que o PL/SQL nativo faz"
+        },
+        "Oracle documenta que PLSQL_CODE_TYPE controla si las unidades PL/SQL se compilan como bytecode interpretado o como codigo nativo de maquina. En modo nativo, el codigo se ejecuta sin la sobrecarga del interprete.": {
+          en: "Oracle documents that PLSQL_CODE_TYPE controls whether PL/SQL units are compiled as interpreted bytecode or as native machine code. In native mode, the code runs without interpreter overhead.",
+          pt: "A Oracle documenta que PLSQL_CODE_TYPE controla se as unidades PL/SQL sao compiladas como bytecode interpretado ou como codigo nativo de maquina. Em modo nativo, o codigo executa sem a sobrecarga do interpretador."
+        },
+        "Donde entra /dev/shm": {
+          en: "Where /dev/shm fits",
+          pt: "Onde /dev/shm entra"
+        },
+        "/dev/shm es un tmpfs usado para memoria compartida POSIX. Si el montaje tiene noexec, el sistema impide ejecutar binarios o codigo desde esa ubicacion.": {
+          en: "/dev/shm is a tmpfs used for POSIX shared memory. If the mount has noexec, the system prevents binaries or code from executing from that location.",
+          pt: "/dev/shm e um tmpfs usado para memoria compartilhada POSIX. Se a montagem tiver noexec, o sistema impede a execucao de binarios ou codigo a partir dessa localizacao."
+        },
+        "Los articulos fuente proponen que el cambio no esta en Oracle Linux por si solo, sino en la estrategia interna de Oracle Database desde RU 19.28: la compilacion/carga nativa dependeria mas de areas temporales en memoria compartida. Por eso un montaje /dev/shm con noexec deja de ser transparente.": {
+          en: "The source articles propose that the change is not in Oracle Linux by itself, but in Oracle Database's internal strategy starting with RU 19.28: native compilation/loading appears to depend more on temporary areas in shared memory. That is why a /dev/shm mount with noexec stops being transparent.",
+          pt: "Os artigos fonte indicam que a mudanca nao esta no Oracle Linux isoladamente, mas na estrategia interna do Oracle Database a partir do RU 19.28: a compilacao/carga nativa passaria a depender mais de areas temporarias em memoria compartilhada. Por isso uma montagem /dev/shm com noexec deixa de ser transparente."
+        },
+        "Nota de fidelidad tecnica": {
+          en: "Technical-fidelity note",
+          pt: "Nota de fidelidade tecnica"
+        },
+        "La documentacion publica de Oracle confirma el comportamiento general de PL/SQL nativo y el parametro PLSQL_CODE_TYPE. La relacion especifica RU 19.28 + /dev/shm noexec se conserva como observacion del caso fuente y de la atencion indicada por MOS/SR en el articulo original.": {
+          en: "Oracle public documentation confirms the general behavior of native PL/SQL and the PLSQL_CODE_TYPE parameter. The specific RU 19.28 + /dev/shm noexec relationship is preserved as an observation from the source case and the MOS/SR handling noted in the original article.",
+          pt: "A documentacao publica da Oracle confirma o comportamento geral do PL/SQL nativo e do parametro PLSQL_CODE_TYPE. A relacao especifica RU 19.28 + /dev/shm noexec e preservada como observacao do caso fonte e do atendimento MOS/SR indicado no artigo original."
+        },
+        "La validacion debe demostrar tres cosas: el modo de compilacion solicitado, el error registrado por la base de datos y el estado real del montaje /dev/shm en el host.": {
+          en: "Validation must prove three things: the requested compilation mode, the error recorded by the database, and the actual state of the /dev/shm mount on the host.",
+          pt: "A validacao deve demonstrar tres coisas: o modo de compilacao solicitado, o erro registrado pelo banco de dados e o estado real da montagem /dev/shm no host."
+        },
+        "Confirmar el valor de PLSQL_CODE_TYPE en la sesion actual.": {
+          en: "Confirm the PLSQL_CODE_TYPE value in the current session.",
+          pt: "Confirmar o valor de PLSQL_CODE_TYPE na sessao atual."
+        },
+        "Recompilar una unidad especifica en modo NATIVE para reproducir o descartar el error.": {
+          en: "Recompile a specific unit in NATIVE mode to reproduce or rule out the error.",
+          pt: "Recompilar uma unidade especifica em modo NATIVE para reproduzir ou descartar o erro."
+        },
+        "Consultar DBA_ERRORS para capturar la evidencia del fallo de compilacion.": {
+          en: "Query DBA_ERRORS to capture evidence of the compilation failure.",
+          pt: "Consultar DBA_ERRORS para capturar a evidencia da falha de compilacao."
+        },
+        "Verificar si /dev/shm esta montado con noexec en Oracle Linux.": {
+          en: "Verify whether /dev/shm is mounted with noexec on Oracle Linux.",
+          pt: "Verificar se /dev/shm esta montado com noexec no Oracle Linux."
+        },
+        "Identificar la opcion que bloquea la ejecucion desde memoria compartida.": {
+          en: "Identify the option that blocks execution from shared memory.",
+          pt: "Identificar a opcao que bloqueia a execucao a partir da memoria compartilhada."
+        },
+        "La correccion operacional propuesta por la fuente es remontar /dev/shm con exec y persistir el cambio en /etc/fstab. Este cambio debe pasar por revision de seguridad porque elimina una restriccion deliberada del montaje.": {
+          en: "The operational correction proposed by the source is to remount /dev/shm with exec and persist the change in /etc/fstab. This change must go through security review because it removes a deliberate mount restriction.",
+          pt: "A correcao operacional proposta pela fonte e remontar /dev/shm com exec e persistir a mudanca em /etc/fstab. Essa mudanca deve passar por revisao de seguranca porque remove uma restricao deliberada da montagem."
+        },
+        "Aplicar un cambio temporal para validar que el error desaparece.": {
+          en: "Apply a temporary change to validate that the error disappears.",
+          pt: "Aplicar uma mudanca temporaria para validar que o erro desaparece."
+        },
+        "Texto": {
+          en: "Text",
+          pt: "Texto"
+        },
+        "Persistir el montaje sin noexec en /etc/fstab despues de aprobacion formal.": {
+          en: "Persist the mount without noexec in /etc/fstab after formal approval.",
+          pt: "Persistir a montagem sem noexec em /etc/fstab apos aprovacao formal."
+        },
+        "Validar la recompilacion despues del cambio de montaje.": {
+          en: "Validate recompilation after the mount change.",
+          pt: "Validar a recompilacao apos a mudanca de montagem."
+        },
+        "No trate el cambio como una simple correccion de DBA. noexec existe para reducir la ejecucion de artefactos temporales desde memoria compartida. Habilitar exec puede ser aceptable para una plataforma concreta, pero debe quedar documentado.": {
+          en: "Do not treat the change as a simple DBA fix. noexec exists to reduce execution of temporary artifacts from shared memory. Enabling exec may be acceptable for a specific platform, but it must be documented.",
+          pt: "Nao trate a mudanca como uma simples correcao de DBA. noexec existe para reduzir a execucao de artefatos temporarios a partir da memoria compartilhada. Habilitar exec pode ser aceitavel para uma plataforma especifica, mas deve ficar documentado."
+        },
+        "Ejecute primero la prueba con mount -o remount,exec /dev/shm en un ambiente no productivo.": {
+          en: "Run the mount -o remount,exec /dev/shm test first in a non-production environment.",
+          pt: "Execute primeiro o teste mount -o remount,exec /dev/shm em um ambiente nao produtivo."
+        },
+        "Registre evidencia antes y despues: RU instalado, salida de findmnt, DBA_ERRORS y recompilacion exitosa.": {
+          en: "Record before-and-after evidence: installed RU, findmnt output, DBA_ERRORS, and successful recompilation.",
+          pt: "Registre evidencias antes e depois: RU instalado, saida de findmnt, DBA_ERRORS e recompilacao bem-sucedida."
+        },
+        "Coordine con seguridad Linux, dueños de aplicacion y Oracle Support cuando el ambiente sea critico.": {
+          en: "Coordinate with Linux security, application owners, and Oracle Support when the environment is critical.",
+          pt: "Coordene com seguranca Linux, donos da aplicacao e Oracle Support quando o ambiente for critico."
+        },
+        "Si no necesita NATIVE para esa unidad, evalue compilarla como INTERPRETED mientras se completa el analisis de cambio.": {
+          en: "If you do not need NATIVE for that unit, consider compiling it as INTERPRETED while the change analysis is completed.",
+          pt: "Se voce nao precisa de NATIVE para essa unidade, avalie compila-la como INTERPRETED enquanto a analise de mudanca e concluida."
+        },
+        "Usar INTERPRETED como mitigacion temporal para una unidad especifica.": {
+          en: "Use INTERPRETED as a temporary mitigation for a specific unit.",
+          pt: "Usar INTERPRETED como mitigacao temporaria para uma unidade especifica."
+        },
+        "Blogs consolidados": {
+          en: "Consolidated blogs",
+          pt: "Blogs consolidados"
+        },
+        "ORA-06590 despues de aplicar RU 19.28 en Oracle Linux 8.x": {
+          en: "ORA-06590 after applying RU 19.28 on Oracle Linux 8.x",
+          pt: "ORA-06590 apos aplicar RU 19.28 no Oracle Linux 8.x"
+        },
+        "Explicacion tecnica del error ORA-06590": {
+          en: "Technical explanation of the ORA-06590 error",
+          pt: "Explicacao tecnica do erro ORA-06590"
+        },
+        "Documentacion oficial de Oracle": {
+          en: "Oracle Official Documentation",
+          pt: "Documentacao oficial da Oracle"
+        },
+        "Parametro PLSQL_CODE_TYPE": {
+          en: "PLSQL_CODE_TYPE parameter",
+          pt: "Parametro PLSQL_CODE_TYPE"
+        },
+        "Compilacion de unidades PL/SQL para ejecucion nativa": {
+          en: "Compiling PL/SQL units for native execution",
+          pt: "Compilacao de unidades PL/SQL para execucao nativa"
+        },
+        "Error reportado cuando el modo nativo de PL/SQL no puede ejecutar desde el directorio de objetos de memoria compartida requerido.": {
+          en: "Error reported when native PL/SQL mode cannot execute from the required shared-memory object directory.",
+          pt: "Erro reportado quando o modo nativo de PL/SQL nao consegue executar a partir do diretorio de objetos de memoria compartilhada exigido."
+        },
+        "Parametro de compilacion que acepta INTERPRETED o NATIVE y queda persistido con cada unidad PL/SQL compilada.": {
+          en: "Compilation parameter that accepts INTERPRETED or NATIVE and is persisted with each compiled PL/SQL unit.",
+          pt: "Parametro de compilacao que aceita INTERPRETED ou NATIVE e fica persistido com cada unidade PL/SQL compilada."
+        },
+        "Sistema de archivos tmpfs usado por Linux para memoria compartida POSIX y otros objetos temporales en RAM.": {
+          en: "tmpfs file system used by Linux for POSIX shared memory and other temporary objects in RAM.",
+          pt: "Sistema de arquivos tmpfs usado pelo Linux para memoria compartilhada POSIX e outros objetos temporarios em RAM."
+        },
+        "Opcion de montaje que impide ejecutar archivos desde un sistema de archivos. En este caso puede bloquear el camino de PL/SQL nativo.": {
+          en: "Mount option that prevents files from being executed from a file system. In this case it can block the native PL/SQL path.",
+          pt: "Opcao de montagem que impede executar arquivos a partir de um sistema de arquivos. Neste caso, pode bloquear o caminho do PL/SQL nativo."
+        },
+        "Articulo consolidado desde fuentes publicas y documentacion oficial de Oracle. Ultima verificacion local: 12 Jun 2026.": {
+          en: "Article consolidated from public sources and official Oracle documentation. Last local verification: Jun 12, 2026.",
+          pt: "Artigo consolidado a partir de fontes publicas e documentacao oficial da Oracle. Ultima verificacao local: 12 jun 2026."
+        },
+        "Arriba": {
+          en: "Top",
+          pt: "Topo"
+        }
+      };
+      var originalTextNodes = new WeakMap();
+
+      function setTheme(theme) {
+        body.dataset.theme = theme;
+        localStorage.setItem("ora06590-theme", theme);
+        themeButton.textContent = theme === "dark" ? pageCopy[currentLanguage].themeLight : pageCopy[currentLanguage].themeDark;
+        themeButton.setAttribute("aria-pressed", String(theme === "dark"));
+      }
+
+      function sourceText(node) {
+        if (!originalTextNodes.has(node)) {
+          originalTextNodes.set(node, node.nodeValue.trim());
+        }
+        return originalTextNodes.get(node);
+      }
+
+      function translateElements(lang) {
+        var elements = Array.prototype.slice.call(document.querySelectorAll("h1, h2, h3, p, li, th, td, caption, span, strong, b, a, button"));
+        elements.forEach(function (element) {
+          if (element.closest("pre, script, style")) return;
+          if (element.closest(".language-switch")) return;
+          var source = element.dataset.i18nSource || element.textContent.trim().replace(/\s+/g, " ");
+          if (!translations[source]) return;
+          element.dataset.i18nSource = source;
+          if (!element.dataset.i18nHtml) element.dataset.i18nHtml = element.innerHTML;
+          element.innerHTML = lang === "es" ? element.dataset.i18nHtml : translations[source][lang];
+        });
+      }
+
+      function translateTextNodes(lang) {
+        var walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
+          acceptNode: function (node) {
+            var parent = node.parentElement;
+            if (!parent || !node.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+            if (parent.closest("pre, code, script, style")) return NodeFilter.FILTER_REJECT;
+            if (parent.dataset.i18nSource) return NodeFilter.FILTER_REJECT;
+            var source = sourceText(node);
+            return translations[source] ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+          }
+        });
+        var nodes = [];
+        while (walker.nextNode()) nodes.push(walker.currentNode);
+        nodes.forEach(function (node) {
+          var source = sourceText(node);
+          var nextText = lang === "es" ? source : translations[source][lang];
+          if (nextText) node.nodeValue = nextText;
+        });
+      }
+
+      function translateAttributes(lang) {
+        document.title = pageCopy[lang].title;
+        document.querySelector("meta[name='description']").setAttribute("content", pageCopy[lang].description);
+        document.documentElement.lang = lang;
+        document.querySelector(".skip-link").setAttribute("aria-label", pageCopy[lang].skip);
+        document.querySelector(".brand").setAttribute("aria-label", pageCopy[lang].brandAria);
+        document.querySelector(".language-switch").setAttribute("aria-label", pageCopy[lang].langLabel);
+        document.querySelector(".hero-visual").setAttribute("aria-label", pageCopy[lang].heroAria);
+        document.querySelector(".toc").setAttribute("aria-label", pageCopy[lang].tocAria);
+        backTop.setAttribute("aria-label", pageCopy[lang].backTopAria);
+        languageButtons.forEach(function (button) {
+          button.setAttribute("aria-pressed", String(button.dataset.lang === lang));
+        });
+      }
+
+      function setLanguage(lang) {
+        currentLanguage = allowedLanguages.indexOf(lang) > -1 ? lang : "es";
+        localStorage.setItem("ora06590-language", currentLanguage);
+        translateElements(currentLanguage);
+        translateTextNodes(currentLanguage);
+        translateAttributes(currentLanguage);
+        setTheme(body.dataset.theme || initialTheme);
+      }
+
+      setTheme(initialTheme);
+      setLanguage(currentLanguage);
+
+      languageButtons.forEach(function (button) {
+        button.addEventListener("click", function () {
+          setLanguage(button.dataset.lang);
+        });
+      });
+
+      themeButton.addEventListener("click", function () {
+        setTheme(body.dataset.theme === "dark" ? "light" : "dark");
+      });
+
+      document.querySelectorAll(".copy-btn").forEach(function (button) {
+        button.addEventListener("click", function () {
+          var card = button.closest(".code-card");
+          var code = card.querySelector("pre code").innerText;
+          navigator.clipboard.writeText(code).then(function () {
+            var original = button.textContent;
+            button.textContent = pageCopy[currentLanguage].copied;
+            window.setTimeout(function () { button.textContent = original; }, 1300);
+          });
+        });
+      });
+
+      function updateBackTop() {
+        backTop.classList.toggle("is-visible", window.scrollY > 600);
+      }
+
+      backTop.addEventListener("click", function () {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      });
+      window.addEventListener("scroll", updateBackTop, { passive: true });
+      updateBackTop();
+    }());
+  </script>
+</body>
+</html>
